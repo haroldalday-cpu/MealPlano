@@ -19,8 +19,9 @@ import threading
 from datetime import date
 
 from mealplano import db
-from mealplano.dsa import (CATEGORIES, BudgetError, DateAVLTree, PriceAVLTree, UndoHistory,
-                           make_key, plan_within_budget, sort_by_price)
+from mealplano.dsa import (ALL_CATEGORIES, CATEGORIES, DRINKS, BudgetError, DateAVLTree,
+                           PriceAVLTree, UndoHistory, make_key, plan_within_budget,
+                           sort_by_price)
 from mealplano.tree_drawing import layout as tree_layout
 from mealplano.validation import InputError, check_category, clean_name, normalize_name
 
@@ -33,7 +34,8 @@ WEEK_STARTS_ON = _calendar.SUNDAY         # like most wall calendars in the Phil
 class _UserState:
     def __init__(self):
         # Each category's foods are ordered by (price, name): cheapest on the left.
-        self.trees = {c: PriceAVLTree() for c in CATEGORIES}
+        # Eight trees: one per meal for its foods, and one per meal for its drinks.
+        self.trees = {c: PriceAVLTree() for c in ALL_CATEGORIES}
         self.history = UndoHistory(limit=UNDO_LIMIT)
         # Meal calendar: planned days ordered by date, and the (daily, weekly, monthly) budgets.
         self.calendar = DateAVLTree()
@@ -49,7 +51,7 @@ class FoodService:
     # ---------- cache ----------
 
     def load_user(self, user_id):
-        """Rebuild this user's four trees from SQLite (called on login)."""
+        """Rebuild this user's eight trees from SQLite (called on login)."""
         state = _UserState()
         for row in db.load_foods(self.db_path, user_id):     # insertion order
             state.trees[row["category"]].insert(row["display_name"], row["price_centavos"])
@@ -71,12 +73,12 @@ class FoodService:
         return state if state is not None else self.load_user(user_id)
 
     def _find_all(self, state, name):
-        """Search all four trees. Return [(category, node)] for every match, in category order.
+        """Search all eight trees. Return [(category, node)] for every match, in category order.
 
-        A name is unique within a category, so there are at most four matches.
+        A name is unique within a category, so there are at most eight matches.
         """
         matches = []
-        for category in CATEGORIES:
+        for category in ALL_CATEGORIES:
             node = state.trees[category].search(name)
             if node is not None:
                 matches.append((category, node))
@@ -172,7 +174,7 @@ class FoodService:
 
     def counts(self, user_id):
         state = self._state(user_id)
-        return {c: len(state.trees[c]) for c in CATEGORIES}
+        return {c: len(state.trees[c]) for c in ALL_CATEGORIES}
 
     def traversal(self, user_id, category, order):
         """FR-7. Foods of one category in the chosen traversal order, plus the tree height."""
@@ -204,7 +206,7 @@ class FoodService:
         """FR-6. Find each selected food by tree search and add the prices in centavos.
 
         picks  = [(category, name)]  foods ticked on the page: searched in that category
-        typed  = [name]              names typed by hand: searched in all four categories
+        typed  = [name]              names typed by hand: searched in all eight trees
 
         Returns (found, missing, ambiguous, total):
           found      [(category, name, price)]
@@ -221,7 +223,7 @@ class FoodService:
         state = self._state(user_id)
         found, missing, ambiguous = [], [], []
         for category, name in picks:
-            node = state.trees[category].search(name) if category in CATEGORIES else None
+            node = state.trees[category].search(name) if category in ALL_CATEGORIES else None
             if node is None:
                 missing.append(name)
             else:
@@ -237,11 +239,27 @@ class FoodService:
                 found.append((category, node.display_name, node.price))
         return found, missing, ambiguous, sum(price for _, _, price in found)
 
-    def budget(self, user_id, categories, budget_centavos):
+    def budget(self, user_id, categories, budget_centavos, drinks=()):
         """FR-17. Best plan within the budget: one food per chosen category, total as
-        close to the budget as possible without going over."""
+        close to the budget as possible without going over.
+
+        drinks = the meals that should also get a drink, e.g. ["Lunch"]. Each meal
+        is its own choice, and a drink can be chosen without that meal's food.
+        """
         categories = [check_category(c) for c in categories]
-        return plan_within_budget(self._state(user_id).trees, categories, budget_centavos)
+        trees = self._state(user_id).trees
+        if not drinks:
+            return plan_within_budget(trees, categories, budget_centavos)
+        # A meal with no drinks on the menu just gets none; "no_drinks" lists
+        # those meals so the page can say so.
+        no_drinks = [meal for meal in CATEGORIES if meal in drinks and not len(trees[DRINKS[meal]])]
+        wanted = set(categories) | {DRINKS[m] for m in drinks if m not in no_drinks}
+        lists = [c for c in ALL_CATEGORIES if c in wanted]
+        if not lists:
+            raise InputError("There are no drinks on your menu yet for the meals you ticked.")
+        plan = plan_within_budget(trees, lists, budget_centavos)
+        plan["no_drinks"] = no_drinks
+        return plan
 
     # ---------- meal calendar ----------
 
@@ -296,22 +314,24 @@ class FoodService:
             self._save_day(user_id, state, day, meals)
             return meals
 
-    def autoplan_day(self, user_id, day, budget_centavos):
+    def autoplan_day(self, user_id, day, budget_centavos, drinks=()):
         """Fill the day's empty categories with the best plan within the budget (FR-17's planner).
 
-        Categories with no foods on the menu are skipped. Returns the plan dict
+        drinks = the meals whose empty drink slot should be filled as well, e.g. ["Lunch"].
+        Categories with nothing on the menu are skipped. Returns the plan dict
         from plan_within_budget; the meals are saved only if the plan fits.
         """
         with self._lock:
             state = self._state(user_id)
             node = state.calendar.get(day)
             planned = node.meals if node is not None else {}
-            empty = [c for c in CATEGORIES if c not in planned]
+            wanted = set(CATEGORIES) | {DRINKS[meal] for meal in drinks}
+            empty = [c for c in ALL_CATEGORIES if c in wanted and c not in planned]
             if not empty:
-                raise InputError("Every category is already planned for this day.")
+                raise InputError("Every meal is already planned for this day. Tick a drink to add one.")
             empty = [c for c in empty if len(state.trees[c])]
             if not empty:
-                raise InputError("The empty categories have no foods on your menu yet.")
+                raise InputError("The empty slots have nothing on your menu yet.")
             try:
                 plan = plan_within_budget(state.trees, empty, budget_centavos)
             except BudgetError as err:
@@ -334,7 +354,8 @@ class FoodService:
         """Everything the month grid needs. Totals come from the date tree's range query.
 
         weeks: [{"days": [cell x 7], "total", "over"}]; each cell is
-               {"date", "in_month", "total", "count", "over"}.
+               {"date", "in_month", "total", "count", "drinks", "over"};
+               count is the meals (0 to 4), drinks the planned drinks (0 to 4).
         A week's total covers all 7 days, even the ones in the next or previous month.
         """
         state = self._state(user_id)
@@ -348,7 +369,8 @@ class FoodService:
                 node = planned.get(d)
                 total = node.total() if node else 0
                 cells.append({"date": d, "in_month": d.month == month, "total": total,
-                              "count": len(node.meals) if node else 0,
+                              "count": sum(c in node.meals for c in CATEGORIES) if node else 0,
+                              "drinks": sum(d in node.meals for d in DRINKS.values()) if node else 0,
                               "over": daily is not None and total > daily})
             week_total = state.calendar.range_total(dates[0], dates[-1])
             weeks.append({"days": cells, "total": week_total,
@@ -370,8 +392,8 @@ class FoodService:
         total = node.total() if node else 0
         daily = state.goals[0]
         menus = {c: [(n.display_name, n.price) for n in state.trees[c].inorder()]
-                 for c in CATEGORIES}
-        return {"date": day, "meals": meals, "total": total, "daily": daily,
+                 for c in ALL_CATEGORIES}
+        return {"date": day, "meal_count": sum(c in meals for c in CATEGORIES), "meals": meals, "total": total, "daily": daily,
                 "over": daily is not None and total > daily,
                 "left": daily - total if daily is not None else None,
                 "menus": menus}

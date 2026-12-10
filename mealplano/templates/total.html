@@ -41,10 +41,10 @@
         <div class="order-rail" aria-hidden="true"></div>
         {% call art.ticket('Bill', found|length ~ ' item' ~ ('' if found|length == 1 else 's'), 'ticket-drop') %}
           <table class="ticket-table">
-            <thead><tr><th>Food</th><th>Category</th><th class="num">Price</th></tr></thead>
+            <thead><tr><th>Item</th><th>Category</th><th class="num">Price</th></tr></thead>
             <tbody>
               {% for category, name, price in found %}
-                <tr><td>{{ name }}</td><td class="with-icon">{{ art.food_icon(category) }}{{ category }}</td><td class="num">{{ price|pesos }}</td></tr>
+                <tr><td>{{ name }}</td><td>{{ art.category_label(category) }}</td><td class="num">{{ price|pesos }}</td></tr>
               {% endfor %}
             </tbody>
             <tfoot><tr><th colspan="2">Total</th><th class="num">{{ total|pesos }}</th></tr></tfoot>
@@ -61,7 +61,7 @@
       <p class="flash flash-error">{{ error }}</p>
     {% else %}
       {{ art.chef_says('happy', "Tick what you'd like and I'll ring up the bill.", 'sm') }}
-      <p class="muted">Pick foods and press Calculate total. Each one is found by tree search and the prices are added exactly, in centavos.</p>
+      <p class="muted">Pick foods and drinks and press Calculate total. Each one is found by tree search and the prices are added exactly, in centavos.</p>
     {% endif %}
   </section>
 </div>

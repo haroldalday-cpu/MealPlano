@@ -23,6 +23,7 @@ What the price order changes:
 """
 
 from .avl import AVLTree
+from .stack import LinkedStack
 from .node import FoodNode, make_key, validate_price
 
 
@@ -92,6 +93,34 @@ class PriceAVLTree(AVLTree):
             self.delete(node.name_key)
             self.insert(display, new_price_centavos)
         return old_price
+
+    def foods_at_price(self, price_centavos):
+        """Every food with exactly this price, in name order. O(log n + k), k = foods returned.
+
+        The key is (price, name), so foods with the same price sit next to each
+        other in key order. This is a range query, like DateAVLTree.range: an
+        in-order walk with the linked stack that skips subtrees with a lower
+        price and stops at the first higher one. The budget planner uses it to
+        pick one of several equally priced foods at random.
+        """
+        found = []
+        stack = LinkedStack()
+        node = self.root
+        while node is not None or not stack.is_empty():
+            while node is not None:
+                if node.price < price_centavos:
+                    node = node.right              # this node and its left side are cheaper
+                else:
+                    stack.push(node)
+                    node = node.left
+            if stack.is_empty():
+                break
+            node = stack.pop()
+            if node.price > price_centavos:
+                break                              # in order: everything after costs more
+            found.append(node)
+            node = node.right
+        return found
 
     def cheapest(self):
         """The cheapest food (alphabetically first on a tie): the leftmost node. O(log n)."""

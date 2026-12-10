@@ -94,7 +94,10 @@ class CalendarServiceTests(DatabaseCase):
         state = self.service._state(self.uid)
         expected = plan_within_budget(state.trees, ["Breakfast", "Dinner", "Snacks"], 15000)
         plan = self.service.autoplan_day(self.uid, TODAY, 15000)
-        self.assertEqual(plan, expected)
+        # Equal prices are picked at random, so compare what must match: the
+        # total and the category and price of each pick.
+        self.assertEqual(plan["total"], expected["total"])
+        self.assertEqual([(c, p) for c, _, p in plan["picks"]], [(c, p) for c, _, p in expected["picks"]])
         self.assertTrue(plan["fits"])
         meals = self.service.day_view(self.uid, TODAY)["meals"]
         self.assertEqual(meals["Lunch"], ("Adobo", 8050))       # the planned slot is kept

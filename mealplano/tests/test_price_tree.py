@@ -41,6 +41,21 @@ class PriceOrderTests(unittest.TestCase):
         self.assertEqual(self.tree.search_exact(7500, "tinola").display_name, "Tinola")
         self.assertIsNone(self.tree.search_exact(7600, "Tinola"))         # right name, wrong price
 
+    def test_foods_at_price_returns_ties_in_name_order(self):
+        self.assertEqual(names(self.tree.foods_at_price(7500)), ["Bicol Express", "Tinola"])
+        self.assertEqual(names(self.tree.foods_at_price(6500)), ["Pancit Canton"])
+        self.assertEqual(self.tree.foods_at_price(7600), [])
+        self.assertEqual(PriceAVLTree().foods_at_price(100), [])
+
+    def test_foods_at_price_matches_brute_force(self):
+        rng = random.Random(11)
+        tree = PriceAVLTree()
+        for i in range(400):
+            tree.insert(f"Food {i:03d}", rng.randint(1, 30) * 100)    # many ties
+        for price in range(0, 3200, 100):
+            expected = [n.key for n in tree.inorder() if n.price == price]
+            self.assertEqual([n.key for n in tree.foods_at_price(price)], expected)
+
     def test_search_key_agrees_with_search_exact(self):
         """search_key is what the lookup benchmark uses on its price-keyed trees."""
         for node in self.tree.inorder():

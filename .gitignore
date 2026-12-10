@@ -19,3 +19,6 @@ venv/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Private notes for writing the project documentation
+MealPLANO_Documentation_Brief.md

@@ -34,6 +34,19 @@ MENU = [
     ("Snacks", "Turon", 2000), ("Snacks", "Banana Cue", 2000),
     ("Snacks", "Puto", 1500), ("Snacks", "Halo-Halo", 6500),
     ("Snacks", "Kwek-Kwek", 2500), ("Snacks", "Bibingka", 3525),
+    # Five drinks per meal, chosen to suit the time of day.
+    ("Breakfast Drinks", "Kapeng Barako", 2500), ("Breakfast Drinks", "Tsokolate", 3000),
+    ("Breakfast Drinks", "Hot Calamansi", 2000), ("Breakfast Drinks", "Fresh Milk", 3500),
+    ("Breakfast Drinks", "Salabat", 1500),
+    ("Lunch Drinks", "Iced Tea", 2500), ("Lunch Drinks", "Buko Juice", 3500),
+    ("Lunch Drinks", "Bottled Water", 1500), ("Lunch Drinks", "Softdrinks", 3000),
+    ("Lunch Drinks", "Dalandan Juice", 4000),
+    ("Dinner Drinks", "Softdrinks", 3000), ("Dinner Drinks", "Calamansi Juice", 2500),
+    ("Dinner Drinks", "Bottled Water", 1500), ("Dinner Drinks", "Hot Tea", 2000),
+    ("Dinner Drinks", "Pineapple Juice", 3500),
+    ("Snack Drinks", "Sago't Gulaman", 2000), ("Snack Drinks", "Melon Juice", 2500),
+    ("Snack Drinks", "Iced Coffee", 4500), ("Snack Drinks", "Mango Shake", 5500),
+    ("Snack Drinks", "Buko Pandan", 3500),
 ]
 
 # Calendar budgets in centavos: P200 a day, P1,300 a week, P5,000 a month.
@@ -73,7 +86,7 @@ def main():
     service = FoodService(db_path)
     for category, name, price in MENU:
         service.add_food(user_id, category, name, price)
-    print(f"Added {len(MENU)} foods. Database: {db_path}")
+    print(f"Added {len(MENU)} foods and drinks. Database: {db_path}")
 
     service.set_goals(user_id, *GOALS)
     today = date.today()

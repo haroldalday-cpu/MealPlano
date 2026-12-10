@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS foods (
     id             INTEGER PRIMARY KEY,
     user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    category       TEXT NOT NULL CHECK (category IN ('Breakfast','Lunch','Dinner','Snacks')),
+    category       TEXT NOT NULL CHECK (category IN (
+                       'Breakfast','Lunch','Dinner','Snacks',
+                       'Breakfast Drinks','Lunch Drinks','Dinner Drinks','Snack Drinks')),
     key            TEXT NOT NULL,
     display_name   TEXT NOT NULL,
     price_centavos INTEGER NOT NULL CHECK (price_centavos > 0),
@@ -33,7 +35,9 @@ CREATE TABLE IF NOT EXISTS meal_plans (
     id             INTEGER PRIMARY KEY,
     user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     plan_date      TEXT NOT NULL,            -- YYYY-MM-DD
-    category       TEXT NOT NULL CHECK (category IN ('Breakfast','Lunch','Dinner','Snacks')),
+    category       TEXT NOT NULL CHECK (category IN (
+                       'Breakfast','Lunch','Dinner','Snacks',
+                       'Breakfast Drinks','Lunch Drinks','Dinner Drinks','Snack Drinks')),
     display_name   TEXT NOT NULL,
     price_centavos INTEGER NOT NULL CHECK (price_centavos > 0),
     UNIQUE (user_id, plan_date, category)
@@ -57,7 +61,9 @@ BEGIN;
 CREATE TABLE foods_new (
     id             INTEGER PRIMARY KEY,
     user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    category       TEXT NOT NULL CHECK (category IN ('Breakfast','Lunch','Dinner','Snacks')),
+    category       TEXT NOT NULL CHECK (category IN (
+                       'Breakfast','Lunch','Dinner','Snacks',
+                       'Breakfast Drinks','Lunch Drinks','Dinner Drinks','Snack Drinks')),
     key            TEXT NOT NULL,
     display_name   TEXT NOT NULL,
     price_centavos INTEGER NOT NULL CHECK (price_centavos > 0),
@@ -67,6 +73,29 @@ INSERT INTO foods_new (id, user_id, category, key, display_name, price_centavos)
     SELECT id, user_id, category, key, display_name, price_centavos FROM foods;
 DROP TABLE foods;
 ALTER TABLE foods_new RENAME TO foods;
+COMMIT;
+"""
+
+
+# Drinks lists were added later. A CHECK rule cannot be changed in place either,
+# so older tables are rebuilt once with the new list of allowed categories.
+_MIGRATE_PLANS = """
+BEGIN;
+CREATE TABLE meal_plans_new (
+    id             INTEGER PRIMARY KEY,
+    user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan_date      TEXT NOT NULL,
+    category       TEXT NOT NULL CHECK (category IN (
+                       'Breakfast','Lunch','Dinner','Snacks',
+                       'Breakfast Drinks','Lunch Drinks','Dinner Drinks','Snack Drinks')),
+    display_name   TEXT NOT NULL,
+    price_centavos INTEGER NOT NULL CHECK (price_centavos > 0),
+    UNIQUE (user_id, plan_date, category)
+);
+INSERT INTO meal_plans_new (id, user_id, plan_date, category, display_name, price_centavos)
+    SELECT id, user_id, plan_date, category, display_name, price_centavos FROM meal_plans;
+DROP TABLE meal_plans;
+ALTER TABLE meal_plans_new RENAME TO meal_plans;
 COMMIT;
 """
 
@@ -90,8 +119,17 @@ def connect(db_path):
 def init_db(db_path):
     with connect(db_path) as conn:
         conn.executescript(SCHEMA)
-        if _has_old_name_rule(conn):
+        if _has_old_name_rule(conn) or _lacks_drinks(conn, "foods"):
             conn.executescript(_MIGRATE_FOODS)
+        if _lacks_drinks(conn, "meal_plans"):
+            conn.executescript(_MIGRATE_PLANS)
+
+
+def _lacks_drinks(conn, table):
+    """True if the table's CHECK rule was written before drinks lists existed."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+                       (table,)).fetchone()["sql"]
+    return "Breakfast Drinks" not in sql
 
 
 def _has_old_name_rule(conn):

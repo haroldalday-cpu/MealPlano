@@ -9,14 +9,14 @@
     <h1>{{ view.date.strftime('%A, %d %B %Y') }}</h1>
     <div class="order-rail" aria-hidden="true"></div>
     {% call art.ticket("Day's order", view.date.strftime('%d%m'), 'ticket-drop') %}
-    {% if view.over %}{{ art.stamp('bad', 'OVER') }}{% elif view.meals|length == 4 %}{{ art.stamp('ok', 'FULL!') }}{% endif %}
+    {% if view.over %}{{ art.stamp('bad', 'OVER') }}{% elif view.meal_count == 4 %}{{ art.stamp('ok', 'FULL!') }}{% endif %}
     <table class="ticket-table">
       <thead><tr><th>Category</th><th>Planned</th><th class="num">Price</th><th></th></tr></thead>
       <tbody>
         {% for c in categories %}
           {% set meal = view.meals.get(c) %}
           <tr>
-            <td class="with-icon">{{ art.food_icon(c) }}{{ c }}</td>
+            <td>{{ art.category_label(c, short=true) }}</td>
             {% if meal %}
               <td>{{ meal[0] }}</td>
               <td class="num">{{ meal[1]|pesos }}</td>
@@ -29,13 +29,14 @@
                 </form>
               </td>
             {% else %}
-              <td class="muted">Nothing planned</td><td></td><td></td>
+              <td class="muted">{{ 'No drink' if c in DRINKS.values() else 'Nothing planned' }}</td><td></td><td></td>
             {% endif %}
           </tr>
         {% endfor %}
       </tbody>
       <tfoot><tr><th colspan="2">Day total</th><th class="num">{{ view.total|pesos }}</th><th></th></tr></tfoot>
     </table>
+    {% if view.over or view.meal_count == 4 %}<div class="stamp-space"></div>{% endif %}
     {% endcall %}
     {% if view.over %}
       {{ art.chef_says('worried', 'This day costs more than your daily budget!', 'sm') }}
@@ -58,6 +59,7 @@
 
   <section class="card">
     <h2>Plan a meal</h2>
+    <p class="muted small-text">Drinks are optional.</p>
     {% for c in categories %}
       <form method="post" action="{{ url_for('calendar_plan') }}" class="plan-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -71,14 +73,14 @@
               {% endfor %}
             </select>
           {% else %}
-            <span class="muted small-text">No {{ c|lower }} foods on your menu yet.</span>
+            <span class="muted small-text">No {{ c|lower }}{{ '' if c in DRINKS.values() else ' foods' }} on your menu yet.</span>
           {% endif %}
         </label>
         {% if view.menus[c] %}<button type="submit" class="secondary small">{{ 'Replace' if view.meals.get(c) else 'Plan' }}</button>{% endif %}
       </form>
     {% endfor %}
 
-    {% if view.meals|length < 4 %}
+    {% if view.meals|length < ALL_CATEGORIES|length %}
       <h2 class="list-heading">Fill the empty slots</h2>
       <form method="post" action="{{ url_for('calendar_autoplan') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -87,6 +89,11 @@
           <input name="amount" inputmode="decimal" required
                  value="{{ '%d.%02d'|format(view.left // 100, view.left % 100) if view.left and view.left > 0 else '' }}" placeholder="e.g. 150">
         </label>
+        {% for c in MEALS if DRINKS[c] not in view.meals and view.menus[DRINKS[c]] %}
+          {% if loop.first %}<fieldset><legend>Also add a drink for (optional)</legend>{% endif %}
+          <label class="check"><input type="checkbox" name="drinks" value="{{ c }}"> {{ art.food_icon(DRINKS[c]) }}{{ c }}</label>
+          {% if loop.last %}</fieldset>{% endif %}
+        {% endfor %}
         <button type="submit">Fill with the best plan</button>
       </form>
       <p class="muted small-text">Uses the budget planner: the plan closest to this amount without going over.</p>

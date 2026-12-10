@@ -2,12 +2,12 @@
 {% block title %}Search · MealPLANO{% endblock %}
 {% block content %}
 <section class="card narrow-wide">
-  <h1>Search for a food</h1>
+  <h1>Search for a food or drink</h1>
   <form method="get" class="row">
-    <input name="q" value="{{ query }}" placeholder="Food name" aria-label="Food name" maxlength="50" autofocus>
+    <input name="q" value="{{ query }}" placeholder="Food or drink name" aria-label="Food or drink name" maxlength="50" autofocus>
     <button type="submit">Search</button>
   </form>
-  <p class="muted small-text">Searches all four category trees, ignoring capital letters.</p>
+  <p class="muted small-text">Searches all eight trees (each meal's foods and drinks), ignoring capital letters.</p>
 
   {% if results %}
     <div class="result">

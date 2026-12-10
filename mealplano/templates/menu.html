@@ -2,13 +2,21 @@
 {% import "_art.html" as art %}
 {% block title %}{{ category }} · MealPLANO{% endblock %}
 {% block content %}
+{% set is_drinks = category in DRINKS.values() %}
+{% set noun = 'drink' if is_drinks else 'food' %}
 <nav class="tabs category-tabs" aria-label="Categories">
-  {% for c, n in counts.items() %}
-    <a href="{{ url_for('menu', category=c) }}" {% if c == category %}aria-current="page"{% endif %}>
-      {{ art.food_icon(c) }}{{ c }} <span class="count">{{ n }}</span>
+  {% for c in MEALS %}
+    <a href="{{ url_for('menu', category=c) }}" {% if category in (c, DRINKS[c]) %}aria-current="page"{% endif %}>
+      {{ art.food_icon(c) }}{{ c }} <span class="count">{{ counts[c] + counts[DRINKS[c]] }}</span>
     </a>
   {% endfor %}
 </nav>
+{% for c in MEALS if category in (c, DRINKS[c]) %}
+<nav class="tabs drink-switch" aria-label="{{ c }}: food or drinks">
+  <a href="{{ url_for('menu', category=c) }}" {% if not is_drinks %}aria-current="page"{% endif %}>Food <span class="count">{{ counts[c] }}</span></a>
+  <a href="{{ url_for('menu', category=DRINKS[c]) }}" {% if is_drinks %}aria-current="page"{% endif %}>{{ art.food_icon(DRINKS[c]) }}Drinks <span class="count">{{ counts[DRINKS[c]] }}</span></a>
+</nav>
+{% endfor %}
 
 <div class="grid">
   <section class="card">
@@ -25,10 +33,10 @@
     </div>
 
     {% if foods %}
-      <p class="muted">{{ foods|length }} food{{ 's' if foods|length != 1 }}, cheapest first (in-order traversal of the price-ordered tree).</p>
+      <p class="muted">{{ foods|length }} {{ noun }}{{ 's' if foods|length != 1 }}, cheapest first (in-order traversal of the price-ordered tree).</p>
       <div class="table-wrap">
       <table>
-        <thead><tr><th>Food</th><th class="num">Price</th><th>Change price</th><th></th></tr></thead>
+        <thead><tr><th>{{ noun|capitalize }}</th><th class="num">Price</th><th>Change price</th><th></th></tr></thead>
         <tbody>
           {% for name, price in foods %}
             {% set added = just_added and just_added[1] == name %}
@@ -64,24 +72,24 @@
       </div>
     {% else %}
       <div class="empty empty-chef">
-        {{ art.chef_says('happy', "The " ~ category|lower ~ " station is empty. Add a dish and I'll start cooking!", 'sm') }}
-        <p>No foods in {{ category }} yet. Add one with the form.</p>
+        {{ art.chef_says('happy', ("The " ~ category|lower ~ " list is empty. Add one and I'll start pouring!") if is_drinks else ("The " ~ category|lower ~ " station is empty. Add a dish and I'll start cooking!"), 'sm') }}
+        <p>No {{ noun }}s in {{ category }} yet. Add one with the form.</p>
       </div>
     {% endif %}
   </section>
 
   <section class="card">
-    <h2>Add a food</h2>
+    <h2>Add a food or drink</h2>
     <form method="post" action="{{ url_for('add_food') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Name <input name="name" maxlength="50" placeholder="e.g. Adobo" required></label>
+      <label>Name <input name="name" maxlength="50" placeholder="e.g. {{ 'Iced Tea' if is_drinks else 'Adobo' }}" required></label>
       <label>Price (₱) <input name="price" inputmode="decimal" placeholder="e.g. 80.50" required></label>
       <label>Category
         <select name="category">
           {% for c in counts %}<option {% if c == category %}selected{% endif %}>{{ c }}</option>{% endfor %}
         </select>
       </label>
-      <button type="submit">Add food</button>
+      <button type="submit">Add {{ noun }}</button>
     </form>
     <p class="muted small-text">A name can appear once per category, ignoring capital letters. The same food can be in several categories, even at different prices.</p>
   </section>

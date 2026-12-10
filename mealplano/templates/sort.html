@@ -5,7 +5,7 @@
 <section class="card">
   <h1>Sort by price</h1>
   <form method="get" class="filters">
-    {% for c in ['Breakfast', 'Lunch', 'Dinner', 'Snacks'] %}
+    {% for c in ALL_CATEGORIES %}
       <label class="check"><input type="checkbox" name="category" value="{{ c }}" {% if c in chosen %}checked{% endif %}> {{ art.food_icon(c) }}{{ c }}</label>
     {% endfor %}
     <button type="submit" name="go" value="1">Sort cheapest first</button>
@@ -17,7 +17,7 @@
   {% elif rows is not none %}
     {% if rows %}
       <table>
-        <thead><tr><th class="num">#</th><th>Food</th><th>Category</th><th class="num">Price</th></tr></thead>
+        <thead><tr><th class="num">#</th><th>Item</th><th>Category</th><th class="num">Price</th></tr></thead>
         <tbody>
           {% for category, name, price in rows %}
             <tr><td class="num muted">{{ loop.index }}</td><td>{{ name }}</td><td class="with-icon">{{ art.food_icon(category) }}{{ category }}</td><td class="num">{{ price|pesos }}</td></tr>

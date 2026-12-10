@@ -361,3 +361,21 @@ tr.just-added, tr.just-updated { background: var(--accent-soft); }
 @keyframes row-glow { from { background-color: #fdba74; } to { background-color: var(--accent-soft); } }
 @keyframes score-float { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-34px); opacity: 0; } }
 @keyframes flame-flicker { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(.9, 1.12); } }
+
+/* ---- drinks ---- */
+.drink-switch { margin: -6px 0 16px; }
+.drink-switch a { border: 1px solid var(--border); background: #fff; padding: 5px 12px; }
+.drink-switch a[aria-current="page"] { border-color: var(--accent-bright); background: var(--accent-soft); }
+.art-straw { fill: none; stroke: #c2410c; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.art-glass { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 1.2; }
+.art-drink { fill: #f59e0b; }
+.art-ice { fill: #ffffff; opacity: .75; }
+.nowrap { white-space: nowrap; }
+.stamp-space { height: 40px; }           /* room for the stamp below the day total */
+@media (max-width: 640px) {
+  .ticket { margin-left: 0; margin-right: 0; padding-left: 10px; padding-right: 10px; }
+  .ticket-table th, .ticket-table td { padding-left: 3px; padding-right: 3px; }
+  .ticket-table button.small { padding: 3px 7px; font-size: .8rem; }
+}
+/* budget planner: each meal and its own optional drink, side by side */
+.meal-choice { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }

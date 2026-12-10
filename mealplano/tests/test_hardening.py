@@ -120,8 +120,12 @@ class ErrorPageAndHeaderTests(RouteCase):
         self.register()
         self.login()
         service = self.app.extensions["food_service"]
-        with mock.patch.object(service, "menu", side_effect=RuntimeError("secret internal detail")):
+        # The crash is deliberate. assertLogs checks it is logged for the developer
+        # (and keeps that traceback out of the test output).
+        with mock.patch.object(service, "menu", side_effect=RuntimeError("secret internal detail")), \
+                self.assertLogs(self.app.logger, level="ERROR") as logs:
             r = self.client.get("/menu")
+        self.assertIn("secret internal detail", "\n".join(logs.output))   # the server log has it...
         self.assertEqual(r.status_code, 500)
         self.assertIn(b"Something went wrong", r.data)
         self.assertNotIn(b"secret internal detail", r.data)

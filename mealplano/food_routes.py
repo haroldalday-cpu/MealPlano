@@ -10,7 +10,7 @@ from datetime import date, timedelta
 
 from flask import flash, g, redirect, render_template, request, session, url_for
 
-from mealplano.dsa import CATEGORIES
+from mealplano.dsa import ALL_CATEGORIES, CATEGORIES, DRINKS
 from mealplano.food_service import TRAVERSALS
 from mealplano.validation import (InputError, date_window, format_pesos, parse_date, parse_month,
                                   parse_optional_pesos, parse_pesos)
@@ -52,7 +52,7 @@ def chef_mood_for_plan(stars, plan):
 
 
 def _category_arg(value, default="Breakfast"):
-    return value if value in CATEGORIES else default
+    return value if value in ALL_CATEGORIES else default
 
 
 def _describe_undo(entry):
@@ -65,6 +65,8 @@ def _describe_undo(entry):
 
 
 def register_food_routes(app, service, login_required):
+    # For the templates: the four meals, each meal's drinks list, and all eight in order.
+    app.jinja_env.globals.update(MEALS=CATEGORIES, DRINKS=DRINKS, ALL_CATEGORIES=ALL_CATEGORIES)
 
     def uid():
         return g.user["id"]
@@ -175,14 +177,14 @@ def register_food_routes(app, service, login_required):
                 result = service.meal_total(uid(), picks, typed.split(","))
             except InputError as err:
                 error = str(err)
-        menus = {c: service.menu(uid(), c) for c in CATEGORIES}
+        menus = {c: service.menu(uid(), c) for c in ALL_CATEGORIES}
         return render_template("total.html", menus=menus, selected=set(selected),
                                typed=typed, result=result, error=error)
 
     @app.route("/sort")
     @login_required
     def sort_price():
-        chosen = [c for c in request.args.getlist("category") if c in CATEGORIES]
+        chosen = [c for c in request.args.getlist("category") if c in ALL_CATEGORIES]
         rows, error = None, None
         if "go" in request.args:
             try:
@@ -197,18 +199,20 @@ def register_food_routes(app, service, login_required):
     def budget():
         chosen = [c for c in request.args.getlist("category") if c in CATEGORIES]
         amount = request.args.get("amount", "")
+        drinks = [m for m in request.args.getlist("drinks") if m in CATEGORIES]
         plan, error, budget_centavos = None, None, None
         if "go" in request.args:
             try:
                 budget_centavos = parse_pesos(amount, "Budget")
-                if not chosen:
+                if not chosen and not drinks:
                     raise InputError("Choose at least one category.")
-                plan = service.budget(uid(), chosen, budget_centavos)
+                plan = service.budget(uid(), chosen, budget_centavos, drinks)
             except ValueError as err:                 # InputError or BudgetError
                 error = str(err)
         stars = plan_stars(plan, budget_centavos)
-        return render_template("budget.html", chosen=chosen or list(CATEGORIES),
+        return render_template("budget.html", chosen=chosen or ([] if drinks else list(CATEGORIES)),
                                amount=amount, plan=plan, error=error,
+                               drinks=drinks,
                                today=date.today().isoformat(), stars=stars,
                                mood=chef_mood_for_plan(stars, plan))
 
@@ -260,7 +264,7 @@ def register_food_routes(app, service, login_required):
             flash(str(err), "error")
             return redirect(url_for("calendar_month"))
         return render_template("calendar_day.html", view=service.day_view(uid(), day),
-                               categories=CATEGORIES)
+                               categories=ALL_CATEGORIES)
 
     @app.route("/calendar/plan", methods=["POST"])
     @login_required
@@ -298,7 +302,8 @@ def register_food_routes(app, service, login_required):
             return redirect(url_for("calendar_month"))
         try:
             amount = parse_pesos(request.form.get("amount"), "Budget")
-            plan = service.autoplan_day(uid(), day, amount)
+            drinks = [m for m in request.form.getlist("drinks") if m in CATEGORIES]
+            plan = service.autoplan_day(uid(), day, amount, drinks)
             if plan["fits"]:
                 names = ", ".join(name for _, name, _ in plan["picks"])
                 flash(f"Planned {names} for {format_pesos(plan['total'])} "

@@ -4,7 +4,7 @@ import re
 import unicodedata
 from datetime import date
 
-from mealplano.dsa import CATEGORIES
+from mealplano.dsa import ALL_CATEGORIES
 
 MAX_NAME = 50
 MIN_CENTAVOS = 1                  # P0.01
@@ -45,7 +45,7 @@ def clean_name(name):
 
 
 def check_category(category):
-    if category not in CATEGORIES:
+    if category not in ALL_CATEGORIES:
         raise InputError("Please choose Breakfast, Lunch, Dinner, or Snacks.")
     return category
 

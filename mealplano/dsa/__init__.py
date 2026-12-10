@@ -11,3 +11,9 @@ from .sorting import merge_sort, quick_sort, sort_by_price
 from .budget import BudgetError, cheapest_food, exhaustive_best, plan_within_budget
 
 CATEGORIES = ("Breakfast", "Lunch", "Dinner", "Snacks")
+
+# Every meal also has its own (optional) drinks list, kept in its own tree.
+DRINKS = {"Breakfast": "Breakfast Drinks", "Lunch": "Lunch Drinks",
+          "Dinner": "Dinner Drinks", "Snacks": "Snack Drinks"}
+# All eight trees, each meal followed by its drinks.
+ALL_CATEGORIES = tuple(c for meal in CATEGORIES for c in (meal, DRINKS[meal]))

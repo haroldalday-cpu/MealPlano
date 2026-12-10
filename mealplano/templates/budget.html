@@ -10,9 +10,12 @@
         <input name="amount" value="{{ amount }}" inputmode="decimal" placeholder="e.g. 250" required>
       </label>
       <fieldset>
-        <legend>One food from each of</legend>
+        <legend>One food from each of (drinks are optional)</legend>
         {% for c in ['Breakfast', 'Lunch', 'Dinner', 'Snacks'] %}
-          <label class="check"><input type="checkbox" name="category" value="{{ c }}" {% if c in chosen %}checked{% endif %}> {{ art.food_icon(c) }}{{ c }}</label>
+          <div class="meal-choice">
+            <label class="check"><input type="checkbox" name="category" value="{{ c }}" {% if c in chosen %}checked{% endif %}> {{ art.food_icon(c) }}{{ c }}</label>
+            <label class="check"><input type="checkbox" name="drinks" value="{{ c }}" {% if c in drinks %}checked{% endif %}> {{ art.food_icon(DRINKS[c]) }}<span><span class="sr-only">{{ c }}: </span>Add a drink</span></label>
+          </div>
         {% endfor %}
       </fieldset>
       <button type="submit" name="go" value="1">Find best plan</button>
@@ -36,16 +39,19 @@
           {{ art.stamp('bad', 'OVER') }}
         {% endif %}
         <table class="ticket-table">
-          <thead><tr><th>Category</th><th>Food</th><th class="num">Price</th></tr></thead>
+          <thead><tr><th>Category</th><th>Item</th><th class="num">Price</th></tr></thead>
           <tbody>
             {% for category, name, price in plan.picks %}
-              <tr><td class="with-icon">{{ art.food_icon(category) }}{{ category }}</td><td>{{ name }}</td><td class="num">{{ price|pesos }}</td></tr>
+              <tr><td>{{ art.category_label(category, short=(loop.previtem is defined and DRINKS.get(loop.previtem[0]) == category)) }}</td><td>{{ name }}</td><td class="num">{{ price|pesos }}</td></tr>
             {% endfor %}
           </tbody>
           <tfoot><tr><th colspan="2">Total</th><th class="num">{{ plan.total|pesos }}</th></tr></tfoot>
         </table>
         <div class="ticket-score">{{ art.stars(stars) }}</div>
       {% endcall %}
+      {% if plan.no_drinks %}
+        <p class="muted small-text">No drink added for {{ plan.no_drinks|join(', ') }}: no drinks on that menu yet.</p>
+      {% endif %}
 
       {% if plan.fits %}
         {% if stars == 3 %}

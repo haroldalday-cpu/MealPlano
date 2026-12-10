@@ -63,11 +63,53 @@ class BudgetPlannerTests(unittest.TestCase):
         self.assertEqual([p[0] for p in result["picks"]], ["Snacks", "Breakfast"])
         self.assertEqual(result["total"], 11000)                         # 1,500 + 9,500
 
-    def test_price_tie_goes_to_alphabetically_first(self):
+    def test_cheapest_food_tie_is_alphabetical(self):
+        """cheapest_food itself stays alphabetical; the planner randomizes on top of it."""
         tree = self.tree_class()
         tree.insert("Turon", 2000)
         tree.insert("Banana Cue", 2000)
         self.assertEqual(cheapest_food(tree), ("Banana Cue", 2000))
+
+    def tie_menu(self):
+        """Three snacks tied at P20 (the winning price for a P20 snack budget), one at P35."""
+        trees = {c: self.tree_class() for c in CATEGORIES}
+        for name, price in [("Turon", 2000), ("Banana Cue", 2000), ("Puto", 2000), ("Bibingka", 3500)]:
+            trees["Snacks"].insert(name, price)
+        return trees
+
+    def test_price_tie_is_chosen_fairly_at_random(self):
+        trees = self.tie_menu()
+        rng = random.Random(42)
+        counts = {"Turon": 0, "Banana Cue": 0, "Puto": 0}
+        for _ in range(3000):
+            plan = plan_within_budget(trees, ["Snacks"], 2000, rng)
+            self.assertEqual(plan["total"], 2000)                     # still the best plan
+            counts[plan["picks"][0][1]] += 1
+        for name, n in counts.items():
+            with self.subTest(food=name):
+                self.assertTrue(750 <= n <= 1260, f"{name} picked {n} of 3000 times")   # 25%..42%
+
+    def test_same_seed_same_pick(self):
+        trees = self.tie_menu()
+        first = [plan_within_budget(trees, ["Snacks"], 2000, random.Random(7))["picks"] for _ in range(5)]
+        self.assertEqual(len({str(p) for p in first}), 1)
+
+    def test_no_fit_cheapest_plan_ties_are_random_too(self):
+        trees = self.tie_menu()
+        rng = random.Random(3)
+        seen = set()
+        for _ in range(200):
+            plan = plan_within_budget(trees, ["Snacks"], 1000, rng)
+            self.assertFalse(plan["fits"])
+            self.assertEqual((plan["cheapest_total"], plan["shortfall"]), (2000, 1000))
+            seen.add(plan["picks"][0][1])
+        self.assertEqual(seen, {"Turon", "Banana Cue", "Puto"})
+
+    def test_no_tie_means_no_change(self):
+        trees = self.tie_menu()
+        for seed in range(20):
+            plan = plan_within_budget(trees, ["Snacks"], 3600, random.Random(seed))
+            self.assertEqual(plan["picks"], [("Snacks", "Bibingka", 3500)])
 
     def test_invalid_budgets(self):
         for bad in [0, -500, "abc", 12.5, None]:

@@ -2,8 +2,9 @@
 
 A web-based meal planner and budget tracker built on **AVL-balanced binary search trees**.
 Each user's foods live in four trees, one per meal category (Breakfast, Lunch, Dinner, Snacks),
-**ordered by price**: cheapest on the left. A meal calendar plans days ahead, stored in a fifth
-AVL tree **ordered by date**. DSA Final Project, 2026.
+**ordered by price**: cheapest on the left. Each meal also has an optional drinks list in its own
+tree of the same kind (eight price trees in all). A meal calendar plans days ahead, stored in one
+more AVL tree **ordered by date**. DSA Final Project, 2026.
 
 ## How the trees are ordered
 
@@ -37,7 +38,7 @@ Requires Python 3.12 or newer (developed on Python 3.14.5, Windows 11).
 
 ```bash
 python -m pip install -r requirements.txt
-python -m mealplano.seed_demo                  # optional: demo account with 24 Filipino dishes and 10 planned days
+python -m mealplano.seed_demo                  # optional: demo account with 24 Filipino dishes, 20 drinks and 10 planned days
 python -m flask --app mealplano.app run
 ```
 
@@ -54,7 +55,7 @@ it on the morning of the defense.
 ## Running the tests and benchmarks
 
 ```bash
-python -m unittest discover -s mealplano/tests -t . -v      # 278 tests
+python -m unittest discover -s mealplano/tests -t . -v      # 406 tests
 python -m coverage run --source=mealplano --omit="mealplano/tests/*,mealplano/benchmarks/*" -m unittest discover -s mealplano/tests -t .
 python -m coverage report                                    # 99% line coverage
 python -m mealplano.benchmarks.bench_lookup                  # Comparison A, a few minutes
@@ -85,7 +86,7 @@ The `dsa` package has no Flask or SQL imports and can be tested and benchmarked 
 |---|---|---|---|
 | FR-1 | Category selection | `food_service.py` | Menu tabs |
 | FR-2 | Add food; a name is unique within its category (the same food may be in several categories, even at different prices) | `food_service.add_food` | Menu |
-| FR-3 | Search all four trees; lists every category the food is in | `food_service.find` | Search |
+| FR-3 | Search all eight trees; lists every category the food is in | `food_service.find` | Search |
 | FR-4 | Delete (leaf, one child, two children) | `price_tree.delete` (uses `avl._delete`) | Menu |
 | FR-5 | Menu, cheapest first | `bst.inorder` on the price tree | Menu |
 | FR-6 | Meal total, exact in centavos | `food_service.meal_total` | Meal total |
@@ -96,11 +97,12 @@ The `dsa` package has no Flask or SQL imports and can be tested and benchmarked 
 | FR-13 | Accounts survive restarts | `db.py` (SQLite) | – |
 | FR-14 | Food pages need login | `app.login_required` | all |
 | FR-16 | Sort by price | `sorting.merge_sort` | Sort by price |
-| FR-17 | Budget planner: best plan within the budget (one food per category, closest to the budget without going over) | `budget.plan_within_budget` | Budget planner |
+| FR-17 | Budget planner: best plan within the budget (one food per category, closest to the budget without going over; foods with the same price are chosen at random) | `budget.plan_within_budget` | Budget planner |
 | FR-18 | Undo, 20 steps | `stack.UndoHistory` | Menu (Undo button) |
 | FR-19 | AVL balancing | `avl._rebalance` | – |
 | FR-20 | Foods survive restarts, trees rebuilt on login | `food_service.load_user` | – |
 | FR-21 | Meal calendar: plan days ahead by hand or by saving a budget plan; prices are copied when planned; daily, weekly and monthly budgets with over-budget warnings | `date_tree.DateAVLTree`, `food_service.plan_meal` / `save_budget_plan` / `autoplan_day` / `month_view` | Calendar, Budget planner (Save to calendar) |
+| FR-22 | Drinks: each meal has its own optional drinks list. The budget planner and the calendar's "fill" add a drink only for the meals whose own drink box is ticked; drinks count toward the total | `dsa.DRINKS`, `food_service.budget` / `autoplan_day` | Menu (Food / Drinks switch), Budget planner, Calendar |
 
 FR-15 (change password, delete account) was a "Could" item and is not built.
 The tree drawing (stretch goal) is built: each box shows the food, its price, its AVL balance
@@ -114,12 +116,12 @@ browser ──HTTP──> app.py / food_routes.py   (validation, sessions, CSRF)
                         │
                   food_service.py           (one cache entry per logged-in user)
                    │            │
-   write first ──> db.py        dsa/ ── four AVL trees + undo stack per user
+   write first ──> db.py        dsa/ ── eight price trees, date tree, undo stack per user
                 (SQLite file)   (all reads are answered from the trees)
 ```
 
 * A change is validated, written to SQLite **first**, then applied to the tree, then its inverse is pushed onto the undo stack. If the database write fails, the tree is not touched.
-* On login the user's foods are loaded `ORDER BY id` (insertion order) and inserted into four new AVL trees, and their planned meals into the date tree.
+* On login the user's foods are loaded `ORDER BY id` (insertion order) and inserted into eight new AVL trees (foods and drinks), and their planned meals into the date tree.
 * Calendar changes follow the same SQLite-first rule. They are not on the undo stack; a planned meal has its own Remove button.
 * The cache lives in one Python process, so the app runs with a single worker. It is a local demo, not a public deployment.
 
@@ -159,7 +161,7 @@ popup).
 
 Run `python -m mealplano.seed_demo` and start the server before the defense. Each step names what to say.
 
-1. **Log in** as `demo`. *"Login rebuilt four AVL trees from SQLite in insertion order."*
+1. **Log in** as `demo`. *"Login rebuilt eight AVL trees, foods and drinks for each meal, from SQLite in insertion order."*
 2. **Menu → Lunch.** *"The trees are keyed by price, so in-order traversal lists the menu cheapest first with no sorting: Pancit Canton ₱65, then Bicol Express and Tinola at ₱75, alphabetical on the tie."*
 3. **Add** `adobo` to Lunch. *"Rejected: a name is unique within its category's tree, ignoring case. That is exactly what a BST needs."* Then add `Adobo`, ₱90, to Dinner: accepted, because Dinner is a separate tree. **Search** `adobo`: it lists Lunch ₱80.50 and Dinner ₱90.00. Then add `Laing na Gabi`, ₱70, to Dinner.
 4. **Tree view → Dinner, pre-order**: Bistek Tagalog (₱90) is numbered 1, so it is the root. **Change** the Lunch Adobo's price to `85.50` (*"the price is part of the key, so Adobo moves: delete and re-insert"*), then **delete** Bistek Tagalog. *"The root has two children, the hardest delete case: its in-order successor, the next price up, takes its place and the tree rebalances."*
@@ -167,8 +169,9 @@ Run `python -m mealplano.seed_demo` and start the server before the defense. Eac
 6. **Tree view → Dinner**, switch through the four orders and watch the orange numbers move around the drawing. *"Pre-order numbers the root first, post-order last, level-order goes row by row using our linked queue. Every balance factor is -1, 0 or +1, so the height stays near log₂ n."*
 7. **Sort by price**, all categories. *"Each tree is already in price order; Merge Sort combines the four lists. It is stable, so Banana Cue and Turon at ₱20 stay alphabetical."*
 8. **Meal total**: tick Tapsilog, Adobo (Lunch), Turon. *"Each tick names its category, so it is one search in one tree; prices are summed in centavos, so the total is exact."* Typing `adobo` instead shows that it is in two categories and asks you to tick one.
-9. **Budget planner**: ₱200 for all four categories. The plan is Taho ₱25, Pancit Canton ₱65, Menudo ₱85, Kwek-Kwek ₱25 = exactly ₱200 ("Uses your budget exactly"); the cheapest possible plan would be ₱165. Then try ₱100: no plan fits, ₱65.00 short. *"First a greedy check: the cheapest plan is each tree's leftmost node, so if even that is over budget, nothing fits. Otherwise, meet in the middle: split the categories into two halves, list every subtotal each half can make, Merge Sort both lists, and match them with two pointers. That is O(n² log n) instead of trying all n⁴ plans, and the tests check it against exhaustive search on 400 random menus."*
-10. **Calendar.** *"Planned days live in a fifth AVL tree, keyed by date."* The month shows the planned days, and the days over the ₱200 daily budget are orange; so is the week with the fiesta day (₱440), over ₱1,300. Then:
+9. **Budget planner**: ₱200 for all four categories. The plan is Taho ₱25, Pancit Canton ₱65, Menudo ₱85, Kwek-Kwek ₱25 = exactly ₱200 ("Uses your budget exactly"); the cheapest possible plan would be ₱165. Then tick only **Snacks** with ₱20 and press **Find best plan** a few times: Turon and Banana Cue (both ₱20) appear at random. *"Equal prices used to go to the alphabetically first food. Now the tied foods are found with a range query on the price tree and one is picked at random; a same-price swap never changes the total."* Then try ₱100: no plan fits, ₱65.00 short. *"First a greedy check: the cheapest plan is each tree's leftmost node, so if even that is over budget, nothing fits. Otherwise, meet in the middle: split the categories into two halves, list every subtotal each half can make, Merge Sort both lists, and match them with two pointers. That is O(n² log n) instead of trying all n⁴ plans, and the tests check it against exhaustive search on 400 random menus."*
+    Optional: tick **Add a drink** beside all four meals and try ₱300. It picks 4 foods and 4 drinks for exactly ₱300. *"Same algorithm with 8 lists instead of 4, so each half has 4 lists."*
+10. **Calendar.** *"Planned days live in their own AVL tree, keyed by date."* The month shows the planned days, and the days over the ₱200 daily budget are orange; so is the week with the fiesta day (₱440), over ₱1,300. Then:
     * Open tomorrow and **Remove** its Snacks.
     * Use **Fill the empty slots** with ₱20: the budget planner picks a snack that fits.
     * Go back to the Budget planner, run ₱200 again, and click **Save to calendar** for a date next week.
@@ -181,7 +184,9 @@ Run `python -m mealplano.seed_demo` and start the server before the defense. Eac
 Likely panel questions, with the short answer:
 
 * *Why order the trees by price, not name?* A meal planner on a budget mostly asks price questions: cheapest-first menus and the cheapest food per category come straight from the tree. The trade-off is that finding a food by name is O(n), because the tree is not ordered by name. For one person's menu (tens of foods per category) that is not noticeable; the tests check pages stay under 1 second with 500 foods per category.
-* *Why not greedy for the budget planner?* Greedy is right for the cheapest plan, but not for the best plan within a budget: the best food in one category depends on how much the other categories leave. It is a small knapsack problem (exactly one item per group). With at most 4 categories, meet in the middle splits it into two halves of at most 2 categories, so it stays fast: 200 foods per category (1.6 billion plans) is solved well under a second.
+* *Why not greedy for the budget planner?* Greedy is right for the cheapest plan, but not for the best plan within a budget: the best food in one category depends on how much the other categories leave. It is a small knapsack problem (exactly one item per group). With 4 categories, meet in the middle splits it into two halves of 2, so it stays fast: 200 foods per category (1.6 billion plans) is solved well under a second.
+* *Does it stay fast with drinks?* With 8 lists each half has 4. Plans with the same subtotal are kept only once, so a half never holds more subtotals than there are centavos in the budget; 50 items in all 8 lists at peso prices is tested to finish in under 2 seconds. In the rare extreme case (over 300,000 different subtotals in a half) it shows a message instead of hanging.
+* *Why are equal prices picked at random?* Our professor noticed the planner always chose the alphabetically first of two equally priced foods, because the tree orders ties by name. After meet in the middle finds the best total, each pick is swapped for a random food of the same price in the same list. Those foods sit next to each other in the tree, so `foods_at_price` finds them with a range query in O(log n + k). The total cannot change, so the plan is still the best, and a test checks each tied food is picked about equally often over 3,000 runs.
 * *Why is the key (price, name) and not just price?* Prices repeat (₱20 Turon and ₱20 Banana Cue), and BST keys must be unique. The name breaks ties.
 * *Why not a Python dict?* A dict gives O(1) lookup but no order; the menu, tree view and budget planner all need price order, and the course asks for the tree.
 * *Why may the same food be in two categories?* Each category is its own tree, and a BST only needs unique keys within one tree. It also lets a dish cost more at dinner than at breakfast. The database enforces it with `UNIQUE (user_id, category, key)`.

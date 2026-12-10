@@ -33,15 +33,15 @@
           {% set classes = ['cal-day'] %}
           {% if not cell.in_month %}{% set classes = classes + ['outside'] %}{% endif %}
           {% if cell.date == today %}{% set classes = classes + ['today'] %}{% endif %}
-          {% if cell.count %}{% set classes = classes + ['planned'] %}{% endif %}
+          {% if cell.total %}{% set classes = classes + ['planned'] %}{% endif %}
           {% if cell.over %}{% set classes = classes + ['over'] %}{% endif %}
           <a role="cell" class="{{ classes|join(' ') }}" href="{{ url_for('calendar_day', date=cell.date.isoformat()) }}"
-             aria-label="{{ cell.date.strftime('%A %d %B') }}{% if cell.count %}: {{ cell.count }} meal{{ '' if cell.count == 1 else 's' }}, {{ cell.total|pesos }}{% if cell.over %}, over the daily budget{% endif %}{% endif %}">
+             aria-label="{{ cell.date.strftime('%A %d %B') }}{% if cell.total %}: {{ cell.count }} meal{{ '' if cell.count == 1 else 's' }}, {% if cell.drinks %}{{ cell.drinks }} drink{{ '' if cell.drinks == 1 else 's' }}, {% endif %}{{ cell.total|pesos }}{% if cell.over %}, over the daily budget{% endif %}{% endif %}">
             <span class="cal-date"><span class="cal-dow">{{ cell.date.strftime('%a') }} </span>{{ cell.date.day }}</span>
-            {% if cell.count %}
+            {% if cell.total %}
               <span class="cal-icon" aria-hidden="true">{% if cell.over %}<svg class="art flame" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1 C9 4 13 6 13 10 A5 5 0 0 1 3 10 C3 7 5 6 6 4 C6.5 6 7.5 6.5 8 6.5 C8 4.5 7.5 3 8 1 Z"/></svg>{% else %}<svg class="art plate" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="7"/><circle class="plate-inner" cx="8" cy="8" r="4.2"/></svg>{% endif %}</span>
               <span class="cal-total">{{ cell.total|pesos }}</span>
-              <span class="cal-meals">{{ cell.count }}/4 meals</span>
+              <span class="cal-meals">{{ cell.count }}/4 meals{% if cell.drinks %}, {{ cell.drinks }} drink{{ '' if cell.drinks == 1 else 's' }}{% endif %}</span>
             {% endif %}
           </a>
         {% endfor %}

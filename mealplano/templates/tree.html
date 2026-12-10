@@ -7,7 +7,7 @@
   <form method="get" class="filters">
     <label>Category
       <select name="category">
-        {% for c in ['Breakfast', 'Lunch', 'Dinner', 'Snacks'] %}<option {% if c == category %}selected{% endif %}>{{ c }}</option>{% endfor %}
+        {% for c in ALL_CATEGORIES %}<option {% if c == category %}selected{% endif %}>{{ c }}</option>{% endfor %}
       </select>
     </label>
     <label>Traversal

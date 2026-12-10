@@ -11,13 +11,28 @@ Why not try every plan: 50 foods in each of 4 categories is 50**4 = 6.25
 million plans.
 
 Method: MEET IN THE MIDDLE.
-  1. Split the chosen categories into two halves (at most 2 categories each).
+  1. Split the chosen categories into two halves (at most 2 categories each,
+     or 4 when every meal also gets a drink).
   2. For each half, list every subtotal it can make, dropping subtotals that
      are already over budget and keeping one plan per distinct subtotal.
   3. Sort both subtotal lists with Merge Sort.
   4. Two pointers: walk one list upward and the other downward to find the
      largest left + right that is still <= budget. O(a + b) after sorting.
-  With n foods per category that is O(n^2 log n) instead of O(n^4).
+  With n foods per category and 4 categories that is O(n^2 log n) instead of
+  O(n^4). With drinks (8 lists) it is O(n^4 log n) instead of O(n^8) at worst.
+  In practice far less: plans with the same subtotal are kept once, so a half
+  never holds more subtotals than there are centavos in the budget.
+  MAX_SUBTOTALS stops the rare extreme case with a message instead of a hang.
+
+Ties: when several foods in one list have the price a plan needs (Turon and
+Banana Cue, both P20), one of them is chosen AT RANDOM, each equally likely.
+Meet in the middle decides the best total and the price taken from each list;
+then each pick is swapped for a random food of that same price, found with
+PriceAVLTree.foods_at_price (a range query, O(log n + k)). A same-price swap
+never changes the total, so the plan is still the best one. Without this the
+planner would always take the alphabetically first food, because the trees
+order equal prices by name. The cheapest plan shown when nothing fits gets the
+same random tie-break.
 
 The greedy CHEAPEST plan (one leftmost node per price tree) is still computed
 first: if even the cheapest plan is over budget, no plan fits, and the
@@ -27,10 +42,14 @@ exhaustive_best() tries every combination. It exists only so the tests can
 confirm meet in the middle finds the same total on small menus.
 """
 
+import random
 from itertools import product
 
 from .node import validate_price
 from .sorting import merge_sort
+
+
+MAX_SUBTOTALS = 300_000      # per half, only checked when a half has more than 2 lists
 
 
 class BudgetError(ValueError):
@@ -55,6 +74,26 @@ def cheapest_food(tree):
     return best
 
 
+def _foods_at_price(tree, price):
+    """All foods in the tree with exactly this price, as nodes."""
+    at_price = getattr(tree, "foods_at_price", None)
+    if at_price is not None:
+        return at_price(price)                            # price tree: O(log n + k)
+    return [n for n in tree.inorder() if n.price == price]   # any other tree: O(n)
+
+
+def _break_ties(trees, picks, rng):
+    """Swap each pick for a random food of the same price in the same list.
+
+    The total cannot change, so an optimal plan stays optimal.
+    """
+    chosen = []
+    for category, name, price in picks:
+        node = rng.choice(_foods_at_price(trees[category], price))
+        chosen.append((category, node.display_name, node.price))
+    return chosen
+
+
 def _subtotals(trees, categories, budget):
     """Every subtotal <= budget that one food per category can make.
 
@@ -74,6 +113,9 @@ def _subtotals(trees, categories, budget):
                     break                                 # every later food costs more
                 if total not in grown:
                     grown[total] = picks + ((category, name, price),)
+            if len(categories) > 2 and len(grown) > MAX_SUBTOTALS:
+                raise BudgetError("There are too many possible plans to check. "
+                                  "Choose fewer meals, leave out drinks, or lower the budget.")
         sums = grown
     return sums
 
@@ -98,7 +140,7 @@ def _best_pair(left, right, budget):
     return best_pair
 
 
-def plan_within_budget(trees, categories, budget_centavos):
+def plan_within_budget(trees, categories, budget_centavos, rng=None):
     """The best plan with one food per chosen category, without going over the budget.
 
     Result dict:
@@ -109,7 +151,11 @@ def plan_within_budget(trees, categories, budget_centavos):
       shortfall       cheapest total - budget when nothing fits, else 0
       cheapest_total  the cheapest possible plan's total (greedy), for comparison
     When nothing fits, picks is the cheapest plan, so the user sees what is closest.
+
+    Foods with equal prices are chosen at random. rng is a random.Random; tests
+    pass a seeded one so their results repeat, and the app leaves it out.
     """
+    rng = rng or random.Random()
     try:
         validate_price(budget_centavos)
     except ValueError:
@@ -127,7 +173,7 @@ def plan_within_budget(trees, categories, budget_centavos):
     cheapest_total = sum(price for _, _, price in cheapest)
 
     if cheapest_total > budget_centavos:
-        return {"picks": cheapest, "total": cheapest_total, "fits": False, "remaining": 0,
+        return {"picks": _break_ties(trees, cheapest, rng), "total": cheapest_total, "fits": False, "remaining": 0,
                 "shortfall": cheapest_total - budget_centavos, "cheapest_total": cheapest_total}
 
     # Meet in the middle.
@@ -137,7 +183,7 @@ def plan_within_budget(trees, categories, budget_centavos):
     a, b = _best_pair(merge_sort(list(left)), merge_sort(list(right)), budget_centavos)
 
     by_category = {c: (c, name, price) for c, name, price in left[a] + right[b]}
-    picks = [by_category[c] for c in categories]
+    picks = _break_ties(trees, [by_category[c] for c in categories], rng)
     total = a + b
     return {"picks": picks, "total": total, "fits": True,
             "remaining": budget_centavos - total, "shortfall": 0,
